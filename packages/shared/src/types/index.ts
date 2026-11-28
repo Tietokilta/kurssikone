@@ -153,7 +153,14 @@ export type TenttiarkistoExam = {
   date_added: string
   lang: string
   files: TenttiarkistoExamFile[]
+  /** Only from the KurssiKone backend, not tenttiarkisto's API. */
+  lang_id?: number
+  is_own?: boolean
 }
+
+export type ExamLanguage = { id: number; code: string; name: string }
+
+export type ExamFields = { courseCode: string; desc: string; examDate: string; langId: number }
 
 export type TenttiarkistoCourse = {
   id: number

@@ -13,6 +13,8 @@ import {
   CourseWithRealisations,
   CourseRealisation,
   TenttiarkistoCourse,
+  ExamLanguage,
+  ExamFields,
   CourseFilterOptions,
   CourseFilters,
 } from '@kurssikone/shared'
@@ -249,5 +251,46 @@ export const getCourseRealisations = async (code: string): Promise<CourseRealisa
   return (result || []) as CourseRealisation[]
 }
 
-export const getExamsForCourse = async (courseCode: string): Promise<TenttiarkistoCourse | null> =>
-  get(['exams', courseCode]) as Promise<TenttiarkistoCourse | null>
+export const getExamsForCourse = async (
+  courseCode: string,
+  userId?: string
+): Promise<TenttiarkistoCourse | null> =>
+  get(['exams', courseCode], { userId }) as Promise<TenttiarkistoCourse | null>
+
+export const getExamLanguages = async (): Promise<ExamLanguage[]> =>
+  ((await get(['exams', 'languages'])) ?? []) as ExamLanguage[]
+
+/** Throws the backend's error message, so forms can show it. */
+export const fetchOrThrow = async (url: string, init: RequestInit) => {
+  const response = await fetch(url, init)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(body?.error ?? `Request failed with status ${response.status}`)
+  }
+  return response
+}
+
+const examFormData = (fields: ExamFields) =>
+  Object.entries(fields).reduce((form, [key, value]) => {
+    form.append(key, String(value))
+    return form
+  }, new FormData())
+
+export const uploadExam = async (fields: ExamFields, file: File, userId: string) => {
+  const form = examFormData(fields)
+  form.append('userId', userId)
+  form.append('file', file)
+  await fetchOrThrow(`${host}/exams`, { method: 'POST', body: form })
+}
+
+export const editExam = async (examId: number, fields: ExamFields, userId: string) => {
+  await fetchOrThrow(`${host}/exams/${examId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...fields, userId }),
+  })
+}
+
+export const deleteExam = async (examId: number, userId: string) => {
+  await del(['exams', examId.toString()], { userId })
+}
