@@ -108,8 +108,13 @@ const CoursePage = () => {
 
   const handleDeleteExam = async (examId: number) => {
     if (!window.confirm(t('web.deleteExamConfirm'))) return
-    await (token ? deleteAdminExam(token, examId) : deleteExam(examId, userId!))
-    setExamsVersion((version) => version + 1)
+    try {
+      await (token ? deleteAdminExam(token, examId) : deleteExam(examId, userId!))
+      setExamsVersion((version) => version + 1)
+    } catch (error) {
+      console.error('Failed to delete exam:', error)
+      window.alert(t('shared.genericError'))
+    }
   }
 
   const renderExamActions = (exam: TenttiarkistoExam) =>

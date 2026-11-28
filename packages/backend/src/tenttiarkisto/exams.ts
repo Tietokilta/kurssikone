@@ -1,5 +1,5 @@
 import path from 'path'
-import { fn, col, where, Op } from 'sequelize'
+import { fn, col, where, Op, UniqueConstraintError } from 'sequelize'
 import { tenttiarkistoDb, TtCourse, TtExam, TtExamFile, TtLang } from './db'
 import { blobUrl, deleteBlob, uploadBlob } from './storage'
 import { Course, ExamSubmitter } from '../models'
@@ -29,18 +29,24 @@ export const normalizeCourseCode = (code: string) => code.replace(/-/g, '').toUp
 
 export type ExamFields = { courseCode: string; desc: string; examDate: string; langId: number }
 
+/** Rejects impossible dates like 2026-02-31, which Date.parse accepts. */
+const isValidDate = (date: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '1900-01-01') return false
+  const parsed = new Date(`${date}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
+}
+
+/** Today in Helsinki, matching Django's auto_now_add with TIME_ZONE = Europe/Helsinki. */
+export const helsinkiToday = (now = new Date()) =>
+  now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Helsinki' })
+
 export const parseExamFields = (body: Record<string, unknown>): ExamFields | string => {
   const { courseCode, desc, examDate } = body
   const langId = Number(body.langId)
   if (typeof courseCode !== 'string' || !courseCode) return 'Missing course'
   if (typeof desc !== 'string' || !desc.trim() || desc.trim().length > 100)
     return 'Description must be 1-100 characters'
-  if (
-    typeof examDate !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(examDate) ||
-    Number.isNaN(Date.parse(examDate))
-  )
-    return 'Invalid exam date'
+  if (typeof examDate !== 'string' || !isValidDate(examDate)) return 'Invalid exam date'
   if (!Number.isInteger(langId)) return 'Invalid language'
   return { courseCode, desc: desc.trim(), examDate, langId }
 }
@@ -54,13 +60,18 @@ const findTtCourse = (code: string) =>
 const findOrCreateTtCourse = async (courseCode: string) => {
   const sisuCourse = await Course.findOne({ where: { code: courseCode } })
   if (!sisuCourse) return null
-  return (
-    (await findTtCourse(sisuCourse.code)) ??
-    (await TtCourse.create({
+  const existing = await findTtCourse(sisuCourse.code)
+  if (existing) return existing
+  try {
+    return await TtCourse.create({
       code: sisuCourse.code,
       name: (sisuCourse.nameEn ?? sisuCourse.nameFi ?? sisuCourse.code).slice(0, 100),
-    }))
-  )
+    })
+  } catch (error) {
+    // A concurrent first upload for the same course created it
+    if (error instanceof UniqueConstraintError) return findTtCourse(sisuCourse.code)
+    throw error
+  }
 }
 
 const validateFields = async (fields: ExamFields) => {
@@ -130,7 +141,7 @@ export const createExam = async (
           courseId: course.id,
           desc: fields.desc,
           examDate: fields.examDate,
-          dateAdded: new Date().toISOString().slice(0, 10),
+          dateAdded: helsinkiToday(),
           langId: fields.langId,
           submitterId: null,
         },
@@ -167,13 +178,22 @@ export const updateExam = async (examId: number, fields: ExamFields) => {
 }
 
 export const deleteExam = async (examId: number) => {
-  const exam = await TtExam.findByPk(examId, { include: [{ model: TtExamFile, as: 'files' }] })
-  if (!exam) return false
-  await tenttiarkistoDb.transaction(async (transaction) => {
+  // Read the files inside the transaction, so ones the old app attaches meanwhile are included
+  const fileNames = await tenttiarkistoDb.transaction(async (transaction) => {
+    const exam = await TtExam.findByPk(examId, { transaction, lock: transaction.LOCK.UPDATE })
+    if (!exam) return null
+    const files = await TtExamFile.findAll({ where: { examId }, transaction })
     await TtExamFile.destroy({ where: { examId }, transaction })
     await exam.destroy({ transaction })
+    return files.map((file) => file.examFile)
   })
-  await Promise.all((exam.files ?? []).map((file) => deleteBlob(file.examFile)))
+  if (!fileNames) return false
+  // The exam is gone either way; a leftover blob only needs cleaning up by hand
+  await Promise.all(
+    fileNames.map((name) =>
+      deleteBlob(name).catch((error) => console.error(`Failed to delete blob ${name}:`, error))
+    )
+  )
   await ExamSubmitter.destroy({ where: { examId } })
   return true
 }

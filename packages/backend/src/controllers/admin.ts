@@ -88,11 +88,15 @@ router.delete('/reviews/:id', adminAuth, async (req, res) => {
 })
 
 router.put('/exams/:id', adminAuth, async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id)) {
+    return res.status(404).json({ error: 'Exam not found' })
+  }
   const fields = parseExamFields(req.body)
   if (typeof fields === 'string') {
     return res.status(400).json({ error: fields })
   }
-  const result = await updateExam(Number(req.params.id), fields)
+  const result = await updateExam(id, fields)
   if (!result) {
     return res.status(404).json({ error: 'Exam not found' })
   }
@@ -103,8 +107,8 @@ router.put('/exams/:id', adminAuth, async (req, res) => {
 })
 
 router.delete('/exams/:id', adminAuth, async (req, res) => {
-  const deleted = await deleteExam(Number(req.params.id))
-  if (!deleted) {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || !(await deleteExam(id))) {
     return res.status(404).json({ error: 'Exam not found' })
   }
   res.status(204).end()

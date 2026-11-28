@@ -18,7 +18,8 @@ const ACCEPTED_FILES = '.pdf,.jpg,.jpeg,.tiff,.txt,.png,.gif'
 const inputClass =
   'w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:border-blue-500'
 
-const today = () => new Date().toISOString().slice(0, 10)
+// Local date; toISOString would give yesterday's date shortly after midnight in Finland
+const today = () => new Date().toLocaleDateString('sv-SE')
 
 const ExamFormPage = () => {
   const { courseCode = '', examId } = useParams<{ courseCode: string; examId?: string }>()
@@ -45,9 +46,7 @@ const ExamFormPage = () => {
       setLanguages(langs)
       setLangId(langs[0]?.id ?? null)
       if (!isEditing) return
-      const exam = (await getExamsForCourse(courseCode, userId ?? undefined))?.exams.find(
-        (e) => e.id === Number(examId)
-      )
+      const exam = (await getExamsForCourse(courseCode))?.exams.find((e) => e.id === Number(examId))
       if (!exam) return setError(t('web.examNotFound'))
       setDesc(exam.desc)
       setExamDate(exam.exam_date)
@@ -56,7 +55,9 @@ const ExamFormPage = () => {
     load()
       .catch(() => setError(t('shared.genericError')))
       .finally(() => setIsLoading(false))
-  }, [courseCode, examId, isEditing, userId, t])
+    // Load once per exam: reloading on a language switch or sign-in would wipe the form
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseCode, examId])
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()

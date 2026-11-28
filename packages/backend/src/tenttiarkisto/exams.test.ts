@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { contentTypeFor, examFileName, normalizeCourseCode, parseExamFields } from './exams'
+import {
+  contentTypeFor,
+  examFileName,
+  helsinkiToday,
+  normalizeCourseCode,
+  parseExamFields,
+} from './exams'
 
 const valid = { courseCode: 'CS-A1110', desc: ' midterm ', examDate: '2026-10-01', langId: '2' }
 
@@ -46,5 +52,23 @@ describe('examFileName', () => {
 describe('normalizeCourseCode', () => {
   it('ignores dashes and case', () => {
     expect(normalizeCourseCode('cs-a1110')).toBe('CSA1110')
+  })
+})
+
+describe('parseExamFields dates', () => {
+  it.each(['2026-02-31', '2026-02-30', '2025-02-29', '0000-01-01'])('rejects %s', (examDate) => {
+    expect(parseExamFields({ ...valid, examDate })).toBe('Invalid exam date')
+  })
+
+  it('accepts leap days', () => {
+    expect(parseExamFields({ ...valid, examDate: '2024-02-29' })).toMatchObject({
+      examDate: '2024-02-29',
+    })
+  })
+})
+
+describe('helsinkiToday', () => {
+  it('uses Helsinki time, not UTC', () => {
+    expect(helsinkiToday(new Date('2026-11-27T23:30:00Z'))).toBe('2026-11-28')
   })
 })

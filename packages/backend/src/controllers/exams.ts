@@ -27,11 +27,33 @@ const singleFile = (req: Request, res: Response, next: NextFunction) =>
       : next(error)
   )
 
+/** The user ID travels in a header, which the request logger doesn't record. */
+const userIdHeader = (req: Request) => req.get('X-User-Id') || null
+
 /** Hash of a registered user's ID, or null. */
-const registeredUserHash = async (userId: unknown) => {
-  if (typeof userId !== 'string' || !userId) return null
+const registeredUserHash = async (req: Request) => {
+  const userId = userIdHeader(req)
+  if (!userId) return null
   const hash = hashUserId(userId)
   return (await User.findByPk(hash)) ? hash : null
+}
+
+/** Checked before the upload is buffered, so unknown users can't fill memory. */
+const requireUser = async (req: Request, res: Response, next: NextFunction) => {
+  const userHash = await registeredUserHash(req)
+  if (!userHash) return res.status(401).json({ error: 'Unknown user' })
+  res.locals.userHash = userHash
+  next()
+}
+
+/** Owner of the exam in the URL; also rejects non-numeric IDs. */
+const requireOwner = async (req: Request, res: Response, next: NextFunction) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id)) return res.status(404).end()
+  const userHash = await registeredUserHash(req)
+  if (!userHash || !(await isExamOwner(id, userHash))) return res.status(403).end()
+  res.locals.examId = id
+  next()
 }
 
 router.get('/languages', async (_req, res) => {
@@ -39,46 +61,34 @@ router.get('/languages', async (_req, res) => {
 })
 
 router.get('/:courseCode', async (req, res) => {
-  const { userId } = req.query
-  const course = await getCourseExams(
-    req.params.courseCode,
-    typeof userId === 'string' && userId ? hashUserId(userId) : null
-  )
+  const userId = userIdHeader(req)
+  const course = await getCourseExams(req.params.courseCode, userId && hashUserId(userId))
   if (!course) return res.status(404).json({ error: 'Course not found' })
   res.json(course)
 })
 
-router.post('/', singleFile, async (req, res) => {
-  const userHash = await registeredUserHash(req.body.userId)
-  if (!userHash) return res.status(401).json({ error: 'Unknown user' })
+router.post('/', requireUser, singleFile, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Missing file' })
   const fields = parseExamFields(req.body)
   if (typeof fields === 'string') return res.status(400).json({ error: fields })
 
-  const result = await createExam(fields, req.file, userHash)
+  const result = await createExam(fields, req.file, res.locals.userHash)
   if (typeof result === 'string') return res.status(400).json({ error: result })
   res.status(201).json(result)
 })
 
-router.put('/:id', async (req, res) => {
-  const id = Number(req.params.id)
-  const userHash = await registeredUserHash(req.body.userId)
-  if (!userHash || !(await isExamOwner(id, userHash))) return res.status(403).end()
+router.put('/:id', requireOwner, async (req, res) => {
   const fields = parseExamFields(req.body)
   if (typeof fields === 'string') return res.status(400).json({ error: fields })
 
-  const result = await updateExam(id, fields)
+  const result = await updateExam(res.locals.examId, fields)
   if (!result) return res.status(404).end()
   if (typeof result === 'string') return res.status(400).json({ error: result })
   res.status(204).end()
 })
 
-router.delete('/:id', async (req, res) => {
-  const id = Number(req.params.id)
-  const userHash = await registeredUserHash(req.body?.userId)
-  if (!userHash || !(await isExamOwner(id, userHash))) return res.status(403).end()
-
-  res.status((await deleteExam(id)) ? 204 : 404).end()
+router.delete('/:id', requireOwner, async (_req, res) => {
+  res.status((await deleteExam(res.locals.examId)) ? 204 : 404).end()
 })
 
 export default router
