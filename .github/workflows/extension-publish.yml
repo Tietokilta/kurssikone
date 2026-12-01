@@ -20,6 +20,10 @@ jobs:
   lint-and-test:
     name: Lint & Test
     uses: ./.github/workflows/checks.yml
+    # The extension ships neither application image, so a broken Dockerfile
+    # must not block a store release.
+    with:
+      skip-docker-images: true
 
   build:
     name: Build Extension

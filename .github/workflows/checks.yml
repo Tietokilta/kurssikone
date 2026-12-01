@@ -5,6 +5,13 @@ name: Checks
 on:
   pull_request:
   workflow_call:
+    inputs:
+      # Negative so that it is false on pull_request too, where inputs are
+      # empty; a missing boolean input compares equal to false.
+      skip-docker-images:
+        description: Skip the Docker image builds, for callers that ship neither image
+        type: boolean
+        default: false
 
 # A newer push to a pull request cancels its older run. When another workflow
 # calls this one, the group is unique to the calling run, so nothing is
@@ -57,6 +64,7 @@ jobs:
     # The images release.yml ships, built without pushing, so a change that
     # breaks one fails here instead of on main.
     name: Build ${{ matrix.name }} Docker image
+    if: ${{ !inputs.skip-docker-images }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
