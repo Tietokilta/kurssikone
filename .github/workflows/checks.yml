@@ -1,0 +1,87 @@
+name: Checks
+# Lint, tests and builds on pull requests, including both Docker images that
+# release.yml ships. release.yml and extension-publish.yml also call it, so
+# everything that ships has passed the same checks first.
+on:
+  pull_request:
+  workflow_call:
+
+# A newer push to a pull request cancels its older run. When another workflow
+# calls this one, the group is unique to the calling run, so nothing is
+# cancelled or held back by another release run.
+concurrency:
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    # Required status check name; keep it.
+    name: Lint, Typecheck & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+
+      # The npm cache is restored everywhere but only saved by pushes to the
+      # default branch. Pull request cache entries are not shared with other
+      # pull requests and would only evict the default branch's.
+      - name: Restore npm cache
+        id: npm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+
+      - run: npm ci
+
+      - name: Save npm cache
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.npm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
+
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build --workspace=packages/backend
+      - run: npm run build --workspace=packages/web
+
+  docker:
+    # The images release.yml ships, built without pushing, so a change that
+    # breaks one fails here instead of on main.
+    name: Build ${{ matrix.name }} Docker image
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: backend
+            image: kurssikone-backend
+            dockerfile: packages/backend/Dockerfile
+            build-args: ""
+          - name: frontend
+            image: kurssikone-web
+            dockerfile: packages/web/Dockerfile
+            build-args: |
+              VITE_API_URL=https://api.kurssikone.com/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Each image has its own cache scope. The cache is restored everywhere
+      # but only saved by pushes to the default branch (release.yml calls this
+      # workflow there), for the same reason as the npm cache above.
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          build-args: ${{ matrix.build-args }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && format('type=gha,mode=max,scope={0}', matrix.image) || '' }}

@@ -1,0 +1,126 @@
+name: Release
+# Everything that ships from main: run checks.yml, then build and push both
+# Docker images and deploy them to Azure.
+on:
+  push:
+    branches: [main]
+
+# Runs queue instead of cancelling each other, so a newer push never stops a
+# push or deploy halfway. GitHub keeps at most one pending run per group: when
+# a third push arrives while one run is in progress and another is waiting,
+# the waiting run is replaced by the newer one, which ships its commits too.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  docker_tag_prefix: ghcr.io/tietokilta
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  docker-push:
+    needs: [checks]
+    name: Push ${{ matrix.name }} image to GHCR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: backend
+            image: kurssikone-backend
+            dockerfile: packages/backend/Dockerfile
+            build-args: ""
+          - name: frontend
+            image: kurssikone-web
+            dockerfile: packages/web/Dockerfile
+            build-args: |
+              VITE_API_URL=https://api.kurssikone.com/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.docker_tag_prefix }}/${{ matrix.image }}
+          tags: |
+            type=raw,value=sha-${{ github.sha }}
+            type=raw,value=latest
+      # Rebuilt from the same commit as the checks job, from the cache it just
+      # saved; this job never saves the cache.
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: ${{ matrix.build-args }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+
+  # The backend deploys first, so the new frontend does not reach users before
+  # the API it calls.
+  deploy-backend:
+    name: Deploy backend to Azure
+    needs: [docker-push]
+    runs-on: ubuntu-latest
+    # One deploy to the app at a time, never cancelled halfway.
+    concurrency:
+      group: deploy-kurssikone-api-prod-app
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # Azure login uses OIDC
+      id-token: write
+    steps:
+      - name: Login via Azure CLI
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
+        with:
+          app-name: kurssikone-api-prod-app
+          images: ${{ env.docker_tag_prefix }}/kurssikone-backend:sha-${{ github.sha }}
+      # No post-deploy wait: the backend exposes no health or version endpoint
+      # that reports the commit it serves.
+
+  deploy-frontend:
+    name: Deploy frontend to Azure
+    needs: [deploy-backend]
+    runs-on: ubuntu-latest
+    # One deploy to the app at a time, never cancelled halfway.
+    concurrency:
+      group: deploy-kurssikone-web-prod-app
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # Azure login uses OIDC
+      id-token: write
+    steps:
+      - name: Login via Azure CLI
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
+        with:
+          app-name: kurssikone-web-prod-app
+          images: ${{ env.docker_tag_prefix }}/kurssikone-web:sha-${{ github.sha }}
+      # No post-deploy wait: the nginx image serves static files only and
+      # reports no commit.
