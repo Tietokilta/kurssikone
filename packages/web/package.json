@@ -11,7 +11,7 @@
     "test": "echo 'No tests yet' && exit 0"
   },
   "dependencies": {
-    "@kurssikone/shared": "file:../shared",
+    "@kurssikone/shared": "workspace:*",
     "@ramonak/react-progress-bar": "^5.2.0",
     "dayjs": "^1.11.10",
     "dompurify": "^3.4.13",

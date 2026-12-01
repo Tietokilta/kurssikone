@@ -6,7 +6,7 @@ const makeReleaseFromDir = async (dir, fileName) => {
   const dirWithFolder = mainFolder + dir
 
   if (!fs.existsSync(dirWithFolder)) {
-    console.error('Build folder does not exist. Run `npm run build` first.')
+    console.error('Build folder does not exist. Run `pnpm run build-release` first.')
     process.exit(1)
   }
 

@@ -31,24 +31,37 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Uses the pnpm version in package.json's packageManager field
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Uses the Node version in package.json's devEngines field
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version-file: package.json
+
+      - name: Get pnpm store path
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       # Restore only: checks.yml saves this cache on pushes to the default
       # branch, and a tag push never does.
-      - name: Restore npm cache
+      - name: Restore pnpm store
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
 
-      - run: npm ci
+      # Only the extension and the workspace packages it depends on
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter kurssikone-extension...
+        env:
+          # Chrome is only for the extension's browser E2E tests.
+          PUPPETEER_SKIP_DOWNLOAD: "true"
 
       - name: Build extension release artifacts
-        working-directory: packages/extension
-        run: node scripts/build.js && node scripts/make-release.js
+        run: pnpm build:extension
 
       - name: Extract release notes from CHANGELOG
         id: notes
@@ -84,6 +97,16 @@ jobs:
     needs: [lint-and-test, build]
     runs-on: ubuntu-latest
     steps:
+      # package.json only, for the pnpm and Node versions below
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: /package.json
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: extension-builds
@@ -95,13 +118,13 @@ jobs:
           CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
           REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
         run: |
-          npx chrome-webstore-upload-cli@3 upload \
+          pnpm dlx chrome-webstore-upload-cli@3 upload \
             --source builds/release-chrome.zip \
             --extension-id "$EXTENSION_ID" \
             --client-id "$CLIENT_ID" \
             --client-secret "$CLIENT_SECRET" \
             --refresh-token "$REFRESH_TOKEN"
-          npx chrome-webstore-upload-cli@3 publish \
+          pnpm dlx chrome-webstore-upload-cli@3 publish \
             --extension-id "$EXTENSION_ID" \
             --client-id "$CLIENT_ID" \
             --client-secret "$CLIENT_SECRET" \
@@ -112,6 +135,16 @@ jobs:
     needs: [lint-and-test, build]
     runs-on: ubuntu-latest
     steps:
+      # package.json only, for the pnpm and Node versions below
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: /package.json
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: extension-builds
@@ -120,8 +153,10 @@ jobs:
         env:
           WEB_EXT_API_KEY: ${{ secrets.FIREFOX_API_KEY }}
           WEB_EXT_API_SECRET: ${{ secrets.FIREFOX_API_SECRET }}
+        # pnpm fails on unapproved install scripts; spawn-sync's only backfills
+        # a module for Node versions older than 0.12.
         run: |
-          npx web-ext@8 sign \
+          pnpm dlx --allow-build='!spawn-sync' web-ext@8 sign \
             --source-dir builds/release-firefox \
             --channel listed \
             --amo-metadata amo-metadata.json

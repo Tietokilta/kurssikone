@@ -6,7 +6,7 @@ services:
       dockerfile: packages/backend/Dockerfile
       target: builder
 
-    command: npm run dev
+    command: pnpm run dev
     working_dir: /app/packages/backend
 
     restart: unless-stopped

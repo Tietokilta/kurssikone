@@ -20,7 +20,7 @@
   },
   "hooks": {
     "before:bump": "node scripts/sync-manifest-version.js ${version}",
-    "after:bump": "npm run build-release"
+    "after:bump": "pnpm run build-release"
   },
   "plugins": {
     "@release-it/keep-a-changelog": {

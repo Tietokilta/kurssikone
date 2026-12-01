@@ -6,7 +6,7 @@ const renameManifestFiles = async () => {
   }
 
   if (!fs.existsSync('build')) {
-    console.error('Build folder does not exist. Run `npm run build` first.')
+    console.error('Build folder does not exist. Run `pnpm run build-release` first.')
     process.exit(1)
   }
 

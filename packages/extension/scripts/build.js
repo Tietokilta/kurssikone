@@ -69,7 +69,7 @@ checkBrowsers(paths.appPath, isInteractive)
 
     // Transpile background.ts
     try {
-      execSync(`npx tsc --skipLibCheck ${backgroundPath} --outDir ${paths.appBuild}`, {
+      execSync(`pnpm exec tsc --skipLibCheck ${backgroundPath} --outDir ${paths.appBuild}`, {
         stdio: 'inherit',
       })
     } catch (error) {
