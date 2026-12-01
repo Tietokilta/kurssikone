@@ -9,23 +9,25 @@ A course review platform for Aalto University courses. Available as a browser ex
 
 ## Project Structure
 
-This is a monorepo containing three packages:
+This is a pnpm workspace containing four packages:
 
 ```
 kurssikone/
 ├── packages/
 │   ├── extension/    # Browser extension (Chrome & Firefox)
 │   ├── backend/      # Express.js API server
-│   └── web/          # Standalone React website (Vite)
-└── package.json      # Root package with shared scripts
+│   ├── web/          # Standalone React website (Vite)
+│   └── shared/       # Code shared by the extension and the website
+├── package.json      # Root package with shared scripts
+└── pnpm-workspace.yaml
 ```
 
 ## Getting Started
 
-Install dependencies:
+Install dependencies for all packages from the repository root:
 
 ```bash
-npm install
+pnpm install
 ```
 
 Lint and tests are run automatically via CI on all pull requests.
@@ -39,15 +41,13 @@ Browser extension that integrates directly into Aalto's Sisu system.
 **Development:**
 
 ```bash
-cd packages/extension
-npm install
-npm run dev
+pnpm dev:extension
 ```
 
 **Build extension**
 
 ```bash
-npm run build:extension
+pnpm build:extension
 ```
 
 The extension will be built in the `builds` folder.
@@ -67,9 +67,7 @@ docker compose up
 **Development without Docker:**
 
 ```bash
-cd packages/backend
-npm install
-npm run dev
+pnpm --filter ./packages/backend dev
 ```
 
 ### Web (`packages/web`)
@@ -79,15 +77,13 @@ Standalone React website built with Vite.
 **Development:**
 
 ```bash
-cd packages/web
-npm install
-npm run dev
+pnpm dev:web
 ```
 
 **Build:**
 
 ```bash
-npm run build
+pnpm --filter ./packages/web build
 ```
 
 **Environment Variables:**
@@ -100,8 +96,8 @@ VITE_API_URL=http://localhost:3001/api
 
 ## System Requirements
 
-- Node.js v20+
-- npm 10+
+- Node.js 24 (`devEngines` in `package.json`)
+- pnpm: any version runs the one in `packageManager` in `package.json`. Get it with `corepack enable pnpm`, or use `nix develop`, which provides both Node.js and pnpm.
 - Docker (optional, for backend development)
 
 ## Features
@@ -119,7 +115,7 @@ The website and the backend are deployed to production on every push to main aut
 ### Browser extension releases
 
 1. Add release notes under `## [Unreleased]` in `packages/extension/CHANGELOG.md` as you work.
-2. Run `npm run release:extension` from the repo root (append `-- minor` or `-- major` for non-patch bumps).
+2. Run `pnpm release:extension` from the repo root (append `-- minor` or `-- major` for non-patch bumps).
 3. `release-it` bumps the version in `package.json` and `manifest.json`, builds the extension, updates the changelog, commits, tags (`extension-vX.Y.Z`), pushes, and creates a GitHub Release with zip artifacts.
 4. The tag triggers the `extension-publish.yml` workflow, which publishes to Chrome Web Store and Firefox Add-ons automatically.
 
@@ -137,7 +133,7 @@ All secrets are configured in the repo (Settings > Secrets and variables > Actio
 | `CHROME_EXTENSION_ID`   | `extension-publish.yml` | Extension ID from Chrome Web Store URL     | `https://chromewebstore.google.com/detail/kurssikone/<ID>`                                                                 |
 | `CHROME_CLIENT_ID`      | `extension-publish.yml` | Google Cloud OAuth 2.0 client ID           | [Google Cloud Console](https://console.cloud.google.com/) > APIs & Services > Credentials > OAuth 2.0 Client (Desktop app) |
 | `CHROME_CLIENT_SECRET`  | `extension-publish.yml` | Google Cloud OAuth 2.0 client secret       | Same as above                                                                                                              |
-| `CHROME_REFRESH_TOKEN`  | `extension-publish.yml` | OAuth 2.0 refresh token                    | Run `npx chrome-webstore-upload-keys`                                                                                      |
+| `CHROME_REFRESH_TOKEN`  | `extension-publish.yml` | OAuth 2.0 refresh token                    | Run `pnpm dlx chrome-webstore-upload-keys`                                                                                 |
 | `FIREFOX_API_KEY`       | `extension-publish.yml` | AMO JWT issuer                             | [addons.mozilla.org/developers/addon/api/key/](https://addons.mozilla.org/developers/addon/api/key/)                       |
 | `FIREFOX_API_SECRET`    | `extension-publish.yml` | AMO JWT secret                             | Same as above                                                                                                              |
 

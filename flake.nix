@@ -20,12 +20,15 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          # Keep on the Node major in package.json's devEngines
           nodejs = pkgs.nodejs_24;
         in
         {
           default = pkgs.mkShell {
             buildInputs = [
               nodejs
+              # Runs the packageManager version from package.json
+              pkgs.pnpm
             ];
           };
         }

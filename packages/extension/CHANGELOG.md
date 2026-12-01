@@ -5,6 +5,12 @@ All notable changes to the KurssiKone browser extension will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The extension is built with pnpm and Node.js 24 instead of npm and Node.js 20, with no change in behaviour
+
 ## [3.4.0] - 2026-09-30
 
 ### Added

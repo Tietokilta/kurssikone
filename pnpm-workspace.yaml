@@ -1,0 +1,19 @@
+packages:
+  - packages/*
+
+# Dependencies whose install scripts run. pnpm fails the install on any other
+# dependency with an install script, so a new one has to be decided here.
+allowBuilds:
+  # Only print a funding or protest message
+  core-js: false
+  core-js-pure: false
+  es5-ext: false
+  # Checks its platform binary for Vite
+  esbuild: true
+  # Downloads the Chrome that the extension's E2E tests drive
+  puppeteer: true
+
+# Package bins do not put pnpm's hidden hoisted packages on NODE_PATH, so a
+# config or script that loads an undeclared package fails instead of working
+# by accident.
+extendNodePath: false

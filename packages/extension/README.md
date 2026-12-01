@@ -3,17 +3,17 @@
 To build the production code, run
 
 ```bash
-npm ci
-npm run build-release
+pnpm install --frozen-lockfile
+pnpm run build-release
 ```
 
 ## Operating system & environment
 
-This environment was used, but other are likely to work as well.
+The published builds come from GitHub Actions (`extension-publish.yml`), with this environment. Others are likely to work as well.
 
-Node v22.19.0
-npm 10.9.3
-Windows 11 25H2
+Node.js 24 (`devEngines` in the root `package.json`)
+pnpm (the `packageManager` version in the root `package.json`)
+Ubuntu (GitHub Actions `ubuntu-latest`)
 
 ## Extension store info (for Chrome and Firefox extension stores)
 
