@@ -3,11 +3,11 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "timezone": "Europe/Helsinki",
   "schedule": ["before 6am on monday"],
-  "description": "Only GitHub Actions for now: keeps the workflow actions pinned to commit SHAs and current. npm and Docker dependencies are updated by hand, because their update PRs churn the CI caches.",
+  "description": "npm and Docker updates are done by hand, since their PRs churn the CI caches",
   "enabledManagers": ["github-actions"],
   "packageRules": [
     {
-      "description": "release.yml pushes images and deploys to Azure, and extension-publish.yml publishes to the browser stores; pull request checks run neither, so review action updates instead of automerging them",
+      "description": "PR checks never run the release or publish jobs, so review action updates",
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions",
       "automerge": false

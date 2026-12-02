@@ -1,21 +1,15 @@
 name: Checks
-# Lint, tests and builds on pull requests, including both Docker images that
-# release.yml ships. release.yml and extension-publish.yml also call it, so
-# everything that ships has passed the same checks first.
 on:
   pull_request:
   workflow_call:
     inputs:
-      # Negative so that it is false on pull_request too, where inputs are
-      # empty; a missing boolean input compares equal to false.
+      # Negative, since inputs are empty (false) on pull_request.
       skip-docker-images:
         description: Skip the Docker image builds, for callers that ship neither image
         type: boolean
         default: false
 
-# A newer push to a pull request cancels its older run. When another workflow
-# calls this one, the group is unique to the calling run, so nothing is
-# cancelled or held back by another release run.
+# Runs called from other workflows get a unique group, so they are never cancelled.
 concurrency:
   group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -35,9 +29,8 @@ jobs:
         with:
           node-version: 20
 
-      # The npm cache is restored everywhere but only saved by pushes to the
-      # default branch. Pull request cache entries are not shared with other
-      # pull requests and would only evict the default branch's.
+      # Caches are saved only on main: pull request entries are not shared and
+      # would only evict main's.
       - name: Restore npm cache
         id: npm-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -61,8 +54,6 @@ jobs:
       - run: npm run build --workspace=packages/web
 
   docker:
-    # The images release.yml ships, built without pushing, so a change that
-    # breaks one fails here instead of on main.
     name: Build ${{ matrix.name }} Docker image
     if: ${{ !inputs.skip-docker-images }}
     runs-on: ubuntu-latest
@@ -81,9 +72,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Each image has its own cache scope. The cache is restored everywhere
-      # but only saved by pushes to the default branch (release.yml calls this
-      # workflow there), for the same reason as the npm cache above.
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

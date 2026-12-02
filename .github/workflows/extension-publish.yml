@@ -5,14 +5,11 @@ on:
     tags:
       - 'extension-v*'
 
-# Publishes queue instead of cancelling each other, so a store upload never
-# stops halfway.
+# Queue instead of cancelling, so a store upload never stops halfway.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
-# No step writes to the repository: release-it creates the tag and the GitHub
-# Release locally before this runs.
 permissions:
   contents: read
 
@@ -20,8 +17,6 @@ jobs:
   lint-and-test:
     name: Lint & Test
     uses: ./.github/workflows/checks.yml
-    # The extension ships neither application image, so a broken Dockerfile
-    # must not block a store release.
     with:
       skip-docker-images: true
 
@@ -35,8 +30,6 @@ jobs:
         with:
           node-version: 20
 
-      # Restore only: checks.yml saves this cache on pushes to the default
-      # branch, and a tag push never does.
       - name: Restore npm cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
