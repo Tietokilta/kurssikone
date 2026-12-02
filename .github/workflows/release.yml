@@ -1,14 +1,9 @@
 name: Release
-# Everything that ships from main: run checks.yml, then build and push both
-# Docker images and deploy them to Azure.
 on:
   push:
     branches: [main]
 
-# Runs queue instead of cancelling each other, so a newer push never stops a
-# push or deploy halfway. GitHub keeps at most one pending run per group: when
-# a third push arrives while one run is in progress and another is waiting,
-# the waiting run is replaced by the newer one, which ships its commits too.
+# Queue instead of cancelling, so a push or deploy never stops halfway.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -58,8 +53,6 @@ jobs:
           tags: |
             type=raw,value=sha-${{ github.sha }}
             type=raw,value=latest
-      # Rebuilt from the same commit as the checks job, from the cache it just
-      # saved; this job never saves the cache.
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -71,13 +64,11 @@ jobs:
           build-args: ${{ matrix.build-args }}
           cache-from: type=gha,scope=${{ matrix.image }}
 
-  # The backend deploys first, so the new frontend does not reach users before
-  # the API it calls.
+  # Backend first, so the new frontend never reaches users before its API.
   deploy-backend:
     name: Deploy backend to Azure
     needs: [docker-push]
     runs-on: ubuntu-latest
-    # One deploy to the app at a time, never cancelled halfway.
     concurrency:
       group: deploy-kurssikone-api-prod-app
       cancel-in-progress: false
@@ -96,14 +87,11 @@ jobs:
         with:
           app-name: kurssikone-api-prod-app
           images: ${{ env.docker_tag_prefix }}/kurssikone-backend:sha-${{ github.sha }}
-      # No post-deploy wait: the backend exposes no health or version endpoint
-      # that reports the commit it serves.
 
   deploy-frontend:
     name: Deploy frontend to Azure
     needs: [deploy-backend]
     runs-on: ubuntu-latest
-    # One deploy to the app at a time, never cancelled halfway.
     concurrency:
       group: deploy-kurssikone-web-prod-app
       cancel-in-progress: false
@@ -122,5 +110,3 @@ jobs:
         with:
           app-name: kurssikone-web-prod-app
           images: ${{ env.docker_tag_prefix }}/kurssikone-web:sha-${{ github.sha }}
-      # No post-deploy wait: the nginx image serves static files only and
-      # reports no commit.
