@@ -1,5 +1,6 @@
 import type { AdminInfo } from '../utils/adminStorage'
-import { host } from './client'
+import type { ExamFields } from '@kurssikone/shared'
+import { fetchOrThrow, host } from './client'
 
 const authHeaders = (token: string): HeadersInit => ({
   Authorization: `Bearer ${token}`,
@@ -50,6 +51,22 @@ export const deleteAdminReview = async (token: string, reviewId: number): Promis
     headers: authHeaders(token),
   })
   if (!res.ok) throw new Error('Failed to delete review')
+}
+
+export const editAdminExam = async (token: string, examId: number, fields: ExamFields) => {
+  await fetchOrThrow(`${host}/admin/exams/${examId}`, {
+    method: 'PUT',
+    headers: authHeaders(token),
+    body: JSON.stringify(fields),
+  })
+}
+
+export const deleteAdminExam = async (token: string, examId: number): Promise<void> => {
+  const res = await fetch(`${host}/admin/exams/${examId}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  })
+  if (!res.ok) throw new Error('Failed to delete exam')
 }
 
 export const triggerSync = async (

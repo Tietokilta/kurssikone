@@ -1,11 +1,12 @@
-import { useParams, Link } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { useParams, Link, useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CoursePageContent,
   ExamsContent,
   useCoursePageData,
   CourseWithRealisations,
+  TenttiarkistoExam,
 } from '@kurssikone/shared'
 import {
   getAveragesForCourse,
@@ -19,10 +20,11 @@ import {
   removeReaction,
   getCourseByCode,
   getExamsForCourse,
+  deleteExam,
 } from '../api/client'
 import { getUserId, setUserId, getAnonymousReactorId } from '../utils/userStorage'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
-import { deleteAdminReview } from '../api/adminClient'
+import { deleteAdminExam, deleteAdminReview } from '../api/adminClient'
 import CourseInfo from '../components/CourseInfo'
 import LanguageSelector from '../components/LanguageSelector'
 
@@ -32,7 +34,9 @@ const CoursePage = () => {
   const { courseCode } = useParams<{ courseCode: string }>()
   const { t } = useTranslation()
   const { token } = useAdminAuth()
-  const [activeTab, setActiveTab] = useState<Tab>('reviews')
+  const location = useLocation()
+  const [activeTab, setActiveTab] = useState<Tab>(location.hash === '#exams' ? 'exams' : 'reviews')
+  const [examsVersion, setExamsVersion] = useState(0)
   const [courseData, setCourseData] = useState<CourseWithRealisations | null>(null)
   const [isCourseLoading, setIsCourseLoading] = useState(true)
   const [hasCourseFetchError, setHasCourseFetchError] = useState(false)
@@ -94,6 +98,39 @@ const CoursePage = () => {
 
     fetchCourseData()
   }, [courseCode])
+
+  const getExams = useCallback(
+    (code: string) => getExamsForCourse(code, userId ?? undefined),
+    // examsVersion forces a refetch after a delete
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, examsVersion]
+  )
+
+  const handleDeleteExam = async (examId: number) => {
+    if (!window.confirm(t('web.deleteExamConfirm'))) return
+    try {
+      await (token ? deleteAdminExam(token, examId) : deleteExam(examId, userId!))
+      setExamsVersion((version) => version + 1)
+    } catch (error) {
+      console.error('Failed to delete exam:', error)
+      window.alert(t('shared.genericError'))
+    }
+  }
+
+  const renderExamActions = (exam: TenttiarkistoExam) =>
+    (exam.is_own || token) && (
+      <div className="flex gap-3 mt-2 text-xs">
+        <Link
+          to={`/course/${encodeURIComponent(courseCode!)}/exams/${exam.id}/edit`}
+          className="text-gray-600 hover:underline"
+        >
+          {t('web.editExam')}
+        </Link>
+        <button onClick={() => handleDeleteExam(exam.id)} className="text-red-600 hover:underline">
+          {t('web.deleteExam')}
+        </button>
+      </div>
+    )
 
   if (!courseCode) {
     return (
@@ -204,7 +241,19 @@ const CoursePage = () => {
       )}
 
       {activeTab === 'exams' && (
-        <ExamsContent courseCode={courseCode} getExams={getExamsForCourse} />
+        <ExamsContent
+          courseCode={courseCode}
+          getExams={getExams}
+          addExamButton={
+            <Link
+              to={`/course/${encodeURIComponent(courseCode)}/exams/new`}
+              className="btn-primary"
+            >
+              {t('shared.addExam')}
+            </Link>
+          }
+          renderExamActions={renderExamActions}
+        />
       )}
     </div>
   )

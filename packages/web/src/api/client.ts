@@ -13,6 +13,8 @@ import {
   CourseWithRealisations,
   CourseRealisation,
   TenttiarkistoCourse,
+  ExamLanguage,
+  ExamFields,
   CourseFilterOptions,
   CourseFilters,
 } from '@kurssikone/shared'
@@ -249,5 +251,54 @@ export const getCourseRealisations = async (code: string): Promise<CourseRealisa
   return (result || []) as CourseRealisation[]
 }
 
-export const getExamsForCourse = async (courseCode: string): Promise<TenttiarkistoCourse | null> =>
-  get(['exams', courseCode]) as Promise<TenttiarkistoCourse | null>
+/** Sent as a header so request logs never record it. */
+const userIdHeader = (userId?: string): HeadersInit => (userId ? { 'X-User-Id': userId } : {})
+
+/** Throws the backend's error message, so forms can show it. */
+export const fetchOrThrow = async (url: string, init: RequestInit = {}) => {
+  const response = await fetch(url, init)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(body?.error ?? `Request failed with status ${response.status}`)
+  }
+  return response
+}
+
+export const getExamsForCourse = async (
+  courseCode: string,
+  userId?: string
+): Promise<TenttiarkistoCourse | null> => {
+  const response = await fetch(`${host}/exams/${encodeURIComponent(courseCode)}`, {
+    headers: userIdHeader(userId),
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`Request failed with status ${response.status}`)
+  return response.json()
+}
+
+export const getExamLanguages = async (): Promise<ExamLanguage[]> =>
+  ((await get(['exams', 'languages'])) ?? []) as ExamLanguage[]
+
+const examFormData = (fields: ExamFields) =>
+  Object.entries(fields).reduce((form, [key, value]) => {
+    form.append(key, String(value))
+    return form
+  }, new FormData())
+
+export const uploadExam = async (fields: ExamFields, file: File, userId: string) => {
+  const form = examFormData(fields)
+  form.append('file', file)
+  await fetchOrThrow(`${host}/exams`, { method: 'POST', headers: userIdHeader(userId), body: form })
+}
+
+export const editExam = async (examId: number, fields: ExamFields, userId: string) => {
+  await fetchOrThrow(`${host}/exams/${examId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...userIdHeader(userId) },
+    body: JSON.stringify(fields),
+  })
+}
+
+export const deleteExam = async (examId: number, userId: string) => {
+  await fetchOrThrow(`${host}/exams/${examId}`, { method: 'DELETE', headers: userIdHeader(userId) })
+}

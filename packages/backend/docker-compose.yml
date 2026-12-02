@@ -14,13 +14,23 @@ services:
       - ALLOW_RESET=true
     volumes:
       - ./src/:/app/packages/backend/src/:Z
-    ports:
-      - $PORT:$PORT
+    # Shares Azurite's network, so blob URLs read localhost:10000 for both the backend and the browser
+    network_mode: service:azurite
     env_file:
       - .env
     depends_on:
       database:
         condition: service_healthy
+      azurite:
+        condition: service_started
+
+  azurite:
+    container_name: dev_azurite
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    command: azurite-blob --blobHost 0.0.0.0 --loose --skipApiVersionCheck
+    ports:
+      - $PORT:$PORT
+      - '10000:10000'
 
   database:
     container_name: dev_database
@@ -30,6 +40,8 @@ services:
       - '5432:5432'
     env_file:
       - .env
+    volumes:
+      - ./dev/tenttiarkisto.sql:/docker-entrypoint-initdb.d/tenttiarkisto.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $POSTGRES_USER -d $POSTGRES_DB']
       interval: 3s

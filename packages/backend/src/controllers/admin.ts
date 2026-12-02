@@ -6,6 +6,7 @@ import { ADMIN_SECRET, JWT_SECRET } from '../utils/config'
 import { adminAuth } from '../middleware/adminAuth'
 import { refreshCourseReviewAggregates } from '../services/reviewAggregates'
 import { runFullSync } from '../services/sisuSync'
+import { deleteExam, parseExamFields, updateExam } from '../tenttiarkisto/exams'
 
 const router = Router()
 
@@ -83,6 +84,33 @@ router.delete('/reviews/:id', adminAuth, async (req, res) => {
   const { courseCode } = review
   await review.destroy()
   await refreshCourseReviewAggregates(courseCode)
+  res.status(204).end()
+})
+
+router.put('/exams/:id', adminAuth, async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id)) {
+    return res.status(404).json({ error: 'Exam not found' })
+  }
+  const fields = parseExamFields(req.body)
+  if (typeof fields === 'string') {
+    return res.status(400).json({ error: fields })
+  }
+  const result = await updateExam(id, fields)
+  if (!result) {
+    return res.status(404).json({ error: 'Exam not found' })
+  }
+  if (typeof result === 'string') {
+    return res.status(400).json({ error: result })
+  }
+  res.status(204).end()
+})
+
+router.delete('/exams/:id', adminAuth, async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || !(await deleteExam(id))) {
+    return res.status(404).json({ error: 'Exam not found' })
+  }
   res.status(204).end()
 })
 

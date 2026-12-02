@@ -12,6 +12,7 @@ import bodyParser from 'body-parser'
 import { PORT } from './utils/config'
 import morganBody from 'morgan-body'
 import { runFullSync } from './services/sisuSync'
+import { ensureContainer } from './tenttiarkisto/storage'
 
 const app = express()
 
@@ -36,6 +37,11 @@ if (process.env.ALLOW_RESET === 'true') {
 
 const start = async () => {
   await connectToDatabase()
+  if (process.env.NODE_ENV !== 'production') {
+    await ensureContainer().catch((error) =>
+      console.error('Exam blob container unavailable:', error)
+    )
+  }
 
   cron.schedule('0 3 * * *', async () => {
     console.log('Running scheduled Sisu course sync...')

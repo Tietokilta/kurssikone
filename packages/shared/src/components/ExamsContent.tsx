@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import dayjs from 'dayjs'
 import { TenttiarkistoCourse, TenttiarkistoExam } from '../types'
@@ -6,9 +6,12 @@ import { TenttiarkistoCourse, TenttiarkistoExam } from '../types'
 type Props = {
   courseCode: string
   getExams: (courseCode: string) => Promise<TenttiarkistoCourse | null>
+  /** Replaces the default link to tenttiarkisto's upload form. */
+  addExamButton?: ReactNode
+  renderExamActions?: (exam: TenttiarkistoExam) => ReactNode
 }
 
-const ExamsContent = ({ courseCode, getExams }: Props) => {
+const ExamsContent = ({ courseCode, getExams, addExamButton, renderExamActions }: Props) => {
   const { t } = useTranslation()
   const [exams, setExams] = useState<TenttiarkistoExam[] | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -61,14 +64,16 @@ const ExamsContent = ({ courseCode, getExams }: Props) => {
       </p>
       <div className="flex gap-6 items-center mb-2">
         <h2 className="text-xl font-medium">{t('shared.examCount', { count: examList.length })}</h2>
-        <a
-          href="https://www.tenttiarkisto.fi/exams/add/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-primary"
-        >
-          {t('shared.addExam')}
-        </a>
+        {addExamButton ?? (
+          <a
+            href="https://www.tenttiarkisto.fi/exams/add/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-primary"
+          >
+            {t('shared.addExam')}
+          </a>
+        )}
       </div>
       <hr className="border-gray-800 mb-4" />
       {examList.length === 0 ? (
@@ -100,6 +105,7 @@ const ExamsContent = ({ courseCode, getExams }: Props) => {
                           </a>
                         ))}
                       </div>
+                      {renderExamActions?.(exam)}
                     </div>
                   ))}
                 </div>
